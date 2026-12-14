@@ -59,8 +59,8 @@ clusters. Each cluster is named from a fixed table of textbook marker genes
 
 ### Smoking
 
-Cells from one donor are not independent as each donor contributes ones sample per cell
-type. Active smokers are compared with never smokers within the same dataset, adjusting 
+Cells from one donor are not independent as each donor contributes one sample per cell
+type. Active smokers are compared with never smokers within the same dataset, adjusting
 for age and sex. Only five datasets contain both groups, which
 leaves 7 vs 7 donors in the airway and 6 to 19 a side in the lung
 parenchyma. The nose has no active smokers.

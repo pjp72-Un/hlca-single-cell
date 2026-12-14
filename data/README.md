@@ -1,11 +1,12 @@
 # Data
 
-Nothing in this folder is committed except this file. The project uses the
-core of the integrated
+Nothing in this folder is committed except this file.
+
+The project uses the core of the integrated
 [Human Lung Cell Atlas](https://cellxgene.cziscience.com/collections/6f6d381a-7701-4781-935c-db10d30de293)
-(HLCA), distributed by CZ CELLxGENE Discover under CC BY 4.0: 584,944 cells
-from 107 healthy donors, pooled from 14 source datasets, sampled from the nose,
-the airways and the lung parenchyma.
+(HLCA) from CZ CELLxGENE Discover (CC BY 4.0): 584,944 cells from 107 healthy
+donors in 14 source datasets, sampled from the nose, airways and lung
+parenchyma.
 
 ## Download (5.9 GB)
 
@@ -13,13 +14,13 @@ the airways and the lung parenchyma.
 uv run python scripts/download_data.py
 ```
 
-This saves `data/hlca/hlca_core.h5ad`. An interrupted download resumes when the
-command is run again. To keep the file elsewhere, set the `HLCA_ROOT`
-environment variable to the folder that contains `hlca_core.h5ad`.
+Saves `data/hlca/hlca_core.h5ad`. If the download gets interrupted, run it
+again and it carries on from where it stopped. To keep the file somewhere
+else, set `HLCA_ROOT` to the folder that contains `hlca_core.h5ad`.
 
-The script fetches one pinned version of the dataset
-(`688185ad-11c2-4172-a53a-f4f1f4076860`, CELLxGENE schema 7.1.0). The dataset's
-permanent id on CELLxGENE is `066943a2-fdac-4b29-b348-40cede398e4e`.
+The script is pinned to one version of the dataset
+(`688185ad-11c2-4172-a53a-f4f1f4076860`, CELLxGENE schema 7.1.0). The dataset
+id on CELLxGENE is `066943a2-fdac-4b29-b348-40cede398e4e`.
 
 ## Layout
 
@@ -39,7 +40,7 @@ Useful `obs` columns:
 
 | Column                                 | Meaning                                         |
 | -------------------------------------- | ----------------------------------------------- |
-| `ann_level_1` … `ann_level_5`          | Cell type labels, coarse (4) to fine            |
+| `ann_level_1` to `ann_level_5`         | Cell type labels, coarse (4) to fine            |
 | `ann_finest_level`                     | Finest label available for each cell (61 types) |
 | `cell_type`                            | Cell Ontology label (50 types)                  |
 | `donor_id`, `sample`                   | 107 donors, 166 samples                         |
@@ -48,9 +49,9 @@ Useful `obs` columns:
 | `tissue`, `tissue_level_2`             | Sampling site                                   |
 | `sex`, `age_or_mean_of_age_range`, `BMI`, `smoking_status` | Donor covariates            |
 
-Each matrix holds 1.14 billion non-zero values, about 14 GB in memory as
-stored, so the two do not fit in 31 GB of RAM together. `open_atlas()` leaves
-them on disk.
+Each matrix has 1.14 billion non-zero values, about 14 GB in memory, so don't
+load both at once. `open_atlas()` leaves them on disk and `load_counts()`
+reads only the cells and genes asked for.
 
 ## Citation
 
