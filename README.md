@@ -1,6 +1,6 @@
 # hlca-single-cell
 
-messing around with the core
+project using single cell data from
 [Human Lung Cell Atlas](https://cellxgene.cziscience.com/collections/6f6d381a-7701-4781-935c-db10d30de293):
 584,944 cells, 107 healthy donors, 14 datasets.
 
