@@ -1,4 +1,4 @@
-"""Load and open the Human Lung Cell Atlas (HLCA)"""
+"""load the HLCA."""
 
 import os
 from collections.abc import Iterator
@@ -25,7 +25,7 @@ CHUNK_CELLS = 50_000
 
 
 def atlas_path() -> Path:
-    """Path to the downloaded h5ad, with a hint if it is missing."""
+    """path to the h5ad, yells at you if it's not downloaded."""
     if not H5AD_PATH.is_file():
         raise FileNotFoundError(
             f"{H5AD_PATH} not found. Run `uv run python scripts/download_data.py`."
@@ -34,18 +34,18 @@ def atlas_path() -> Path:
 
 
 def open_atlas() -> ad.AnnData:
-    """Open the atlas in backed mode (matrices stay on disk)."""
+    """open backed so the matrices stay on disk."""
     return ad.read_h5ad(atlas_path(), backed="r")
 
 
 def load_obs() -> pd.DataFrame:
-    """Cell metadata only."""
+    """just the cell metadata."""
     with h5py.File(atlas_path(), "r") as file:
         return ad.io.read_elem(file["obs"])
 
 
 def load_var() -> pd.DataFrame:
-    """Gene table only."""
+    """just the genes."""
     with h5py.File(atlas_path(), "r") as file:
         return ad.io.read_elem(file["var"])
 
@@ -53,7 +53,7 @@ def load_var() -> pd.DataFrame:
 def iter_counts(
     chunk_cells: int = CHUNK_CELLS,
 ) -> Iterator[tuple[int, sparse.csr_matrix]]:
-    """Yield (start row, raw counts) one chunk of cells at a time."""
+    """yield (start row, raw counts) a chunk at a time."""
     with h5py.File(atlas_path(), "r") as file:
         counts = ad.io.sparse_dataset(file["raw/X"])
         n_cells = counts.shape[0]
@@ -64,7 +64,7 @@ def iter_counts(
 def load_counts(
     rows: np.ndarray | None = None, genes: np.ndarray | None = None
 ) -> ad.AnnData:
-    """Raw counts for the given cells and genes (integer positions)."""
+    """raw counts for the cells/genes you want (int positions)."""
     if rows is not None and np.any(np.diff(rows) <= 0):
         raise ValueError("rows must be sorted and unique")
 
@@ -80,7 +80,7 @@ def load_counts(
             else:
                 first, last = np.searchsorted(rows, [start, stop])
                 if first == last:
-                    continue  # nothing wanted from this chunk
+                    continue  # nothing we need here
                 block = counts[start:stop][rows[first:last] - start]
             blocks.append(block if genes is None else block[:, genes])
         obsm = {key: file["obsm"][key][:][cells] for key in file["obsm"]}
@@ -93,7 +93,7 @@ def load_counts(
 
 
 def benchmark_subset(n_cells: int = 150_000, seed: int = 0) -> ad.AnnData:
-    """Raw counts for a fixed random subset of cells, cached on disk."""
+    """fixed random subset of cells, cached."""
     cache_path = CACHE_DIR / f"subset_{n_cells}_seed{seed}.h5ad"
     if cache_path.exists():
         return ad.read_h5ad(cache_path)

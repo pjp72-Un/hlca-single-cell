@@ -1,16 +1,16 @@
-"""Scores for an embedding: cell types kept apart, batches mixed."""
+"""embedding scores: cell types apart, batches mixed."""
 
 import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
 
 def nearest_neighbours(embedding: np.ndarray, k: int = 30) -> np.ndarray:
-    """Indices of each cell's ``k`` nearest neighbours, itself excluded."""
+    """each cell's k nearest neighbours, not counting itself."""
     n_cells = embedding.shape[0]
     search = NearestNeighbors(n_neighbors=k + 1, algorithm="brute", n_jobs=-1)
     found = search.fit(embedding).kneighbors(embedding, return_distance=False)
-    # drop self; with exact duplicates a cell can be missing from its own
-    # list, in which case drop the last neighbour instead
+    # drop self. exact duplicates can kick a cell out of its own list,
+    # so drop the last one instead
     own = found == np.arange(n_cells)[:, None]
     own[~own.any(axis=1), -1] = True
     return found[~own].reshape(n_cells, k)
@@ -19,20 +19,20 @@ def nearest_neighbours(embedding: np.ndarray, k: int = 30) -> np.ndarray:
 def neighbour_votes(
     neighbours: np.ndarray, codes: np.ndarray, n_classes: int
 ) -> np.ndarray:
-    """Per cell, how many neighbours have each code (-1 is ignored)."""
+    """per cell, neighbour count for each code (-1 ignored)."""
     n_cells = neighbours.shape[0]
     votes = np.zeros((n_cells, n_classes), dtype=np.int32)
     cells = np.arange(n_cells)
     for column in neighbours.T:
         voted = codes[column]
         known = voted >= 0
-        # one entry per cell in a column, so += is safe here
+        # one entry per cell per column so += is fine
         votes[cells[known], voted[known]] += 1
     return votes
 
 
 def label_recall(neighbours: np.ndarray, labels: np.ndarray) -> np.ndarray:
-    """Per label, the share of cells whose neighbours vote for that label."""
+    """per label, share of cells whose neighbours vote for it."""
     n_classes = int(labels.max()) + 1
     predicted = neighbour_votes(neighbours, labels, n_classes).argmax(axis=1)
     correct = predicted == labels
@@ -51,7 +51,7 @@ def batch_mixing(
     min_same: int = 5,
     min_cells: int = 20,
 ) -> np.ndarray:
-    """Return, per label, how well batches are mixed among its cells."""
+    """per label, how mixed the batches are among its cells."""
     n_cells = neighbours.shape[0]
     n_batches = int(batches.max()) + 1
     counts = np.zeros((n_cells, n_batches), dtype=np.int32)
@@ -75,14 +75,14 @@ def batch_mixing(
         differ_overall = 1 - (makeup**2).sum()
         if differ_overall < 1e-9:
             continue
-        # what n_same neighbours drawn at random from this label would give
+        # what n_same random neighbours from this label would give
         expected = differ_overall * (1 - 1 / n_same[chosen])
         scores[label] = differ[chosen].mean() / expected.mean()
     return scores
 
 
 def contingency(first: np.ndarray, second: np.ndarray) -> np.ndarray:
-    """Cross-tabulate two labellings."""
+    """cross-tab two labellings."""
     _, first_codes = np.unique(first, return_inverse=True)
     _, second_codes = np.unique(second, return_inverse=True)
     table = np.zeros((first_codes.max() + 1, second_codes.max() + 1))
@@ -91,7 +91,7 @@ def contingency(first: np.ndarray, second: np.ndarray) -> np.ndarray:
 
 
 def adjusted_rand_index(first: np.ndarray, second: np.ndarray) -> float:
-    """Adjusted Rand index."""
+    """adjusted rand index."""
 
     def pairs(counts: np.ndarray) -> float:
         return float((counts * (counts - 1) / 2).sum())
@@ -107,7 +107,7 @@ def adjusted_rand_index(first: np.ndarray, second: np.ndarray) -> float:
 
 
 def normalised_mutual_information(first: np.ndarray, second: np.ndarray) -> float:
-    """NMI, normalised by the mean of the two entropies."""
+    """NMI, normalised by mean entropy."""
 
     def entropy(shares: np.ndarray) -> float:
         shares = shares[shares > 0]

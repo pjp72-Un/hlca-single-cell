@@ -1,4 +1,4 @@
-"""Per-cell QC and the standard scanpy steps."""
+"""per-cell QC + the usual scanpy steps."""
 
 import anndata as ad
 import numpy as np
@@ -12,7 +12,7 @@ QC_CACHE = CACHE_DIR / "cell_qc.parquet"
 
 
 def cell_qc(counts: sparse.csr_matrix, is_mito: np.ndarray) -> pd.DataFrame:
-    """Total counts, genes detected and mitochondrial fraction per cell."""
+    """total counts, genes detected and mito fraction per cell."""
     total = np.asarray(counts.sum(axis=1)).ravel()
     mito = np.asarray(counts[:, is_mito].sum(axis=1)).ravel()
     return pd.DataFrame(
@@ -27,7 +27,7 @@ def cell_qc(counts: sparse.csr_matrix, is_mito: np.ndarray) -> pd.DataFrame:
 
 
 def atlas_cell_qc() -> pd.DataFrame:
-    """``cell_qc`` for the whole atlas, cached on disk."""
+    """cell_qc for the whole atlas, cached."""
     if QC_CACHE.exists():
         return pd.read_parquet(QC_CACHE)
 
@@ -44,11 +44,7 @@ def atlas_cell_qc() -> pd.DataFrame:
 def log_normalise(
     adata: ad.AnnData, totals: np.ndarray | None = None, target: float = 1e4
 ) -> None:
-    """Normalise each cell to ``target`` counts and log1p, in place.
-
-    Pass ``totals`` (counts over all genes) when ``adata`` only has some of
-    the genes loaded.
-    """
+    """normalise + log1p in place. pass totals if adata only has some genes."""
     counts = sparse.csr_matrix(adata.X, dtype=np.float32)
     if totals is None:
         totals = np.asarray(counts.sum(axis=1)).ravel()
@@ -60,7 +56,7 @@ def log_normalise(
 def variable_genes(
     adata: ad.AnnData, n_genes: int = 2000, batch_key: str | None = "dataset"
 ) -> np.ndarray:
-    """Mask of the top variable genes, ranked within each batch."""
+    """top variable genes, ranked per batch."""
     table = sc.pp.highly_variable_genes(
         adata, n_top_genes=n_genes, batch_key=batch_key, flavor="seurat", inplace=False
     )
@@ -68,7 +64,7 @@ def variable_genes(
 
 
 def scaled_pca(adata: ad.AnnData, n_pcs: int = 50, seed: int = 0) -> np.ndarray:
-    """Scale each gene (clipped at 10) and return the top PCs."""
+    """scale genes (clip at 10), return top PCs."""
     scaled = sc.pp.scale(adata, max_value=10, copy=True)
     sc.pp.pca(scaled, n_comps=n_pcs, svd_solver="arpack", random_state=seed)
     return scaled.obsm["X_pca"].astype(np.float32)
@@ -94,7 +90,7 @@ def scaled_pca_chunked(
         block = standardised(start)
         total += block.sum(axis=0)
         products += block.T @ block
-    # clipping shifts the means a little, so re-centre
+    # clipping nudges the means so re-centre
     centre = total / n_cells
     covariance = (products - n_cells * np.outer(centre, centre)) / (n_cells - 1)
     _, vectors = np.linalg.eigh(covariance)
@@ -109,14 +105,14 @@ def scaled_pca_chunked(
 
 
 def neighbour_graph(embedding: np.ndarray, n_neighbours: int = 15) -> ad.AnnData:
-    """AnnData holding the embedding and its kNN graph."""
+    """embedding + its kNN graph in one AnnData."""
     holder = ad.AnnData(obsm={"X_embedding": np.asarray(embedding, dtype=np.float32)})
     sc.pp.neighbors(holder, n_neighbors=n_neighbours, use_rep="X_embedding")
     return holder
 
 
 def leiden_clusters(graph: ad.AnnData, resolution: float, seed: int = 0) -> np.ndarray:
-    """Leiden clusters as integer labels."""
+    """leiden clusters as ints."""
     sc.tl.leiden(
         graph,
         resolution=resolution,
@@ -129,6 +125,6 @@ def leiden_clusters(graph: ad.AnnData, resolution: float, seed: int = 0) -> np.n
 
 
 def umap(graph: ad.AnnData, seed: int = 0) -> np.ndarray:
-    """UMAP coordinates for a neighbour graph."""
+    """UMAP coords for a neighbour graph."""
     sc.tl.umap(graph, random_state=seed)
     return graph.obsm["X_umap"].astype(np.float32)

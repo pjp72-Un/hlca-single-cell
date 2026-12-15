@@ -1,4 +1,4 @@
-"""Name clusters from marker genes, without using the published labels."""
+"""name clusters from marker genes, no peeking at the published labels."""
 
 import numpy as np
 import pandas as pd
@@ -63,7 +63,7 @@ def cluster_means(
 
 
 def marker_scores(means: pd.DataFrame) -> pd.DataFrame:
-    """z-score each marker across clusters and average per cell type."""
+    """z-score markers across clusters, avg per cell type."""
     spread = means.std(axis=0, ddof=0).replace(0, 1)
     standardised = (means - means.mean(axis=0)) / spread
     scores = {}
@@ -75,7 +75,7 @@ def marker_scores(means: pd.DataFrame) -> pd.DataFrame:
 
 
 def name_clusters(scores: pd.DataFrame) -> pd.DataFrame:
-    """Best-scoring cell type for each cluster, with its group and lineage."""
+    """top cell type per cluster + its group and lineage."""
     cell_type = scores.idxmax(axis=1)
     level_2 = cell_type.map(lambda name: MARKERS[name][0])
     return pd.DataFrame(

@@ -1,4 +1,4 @@
-"""Batch correction. Each method returns a cells x components embedding."""
+"""batch correction. everything returns cells x components."""
 
 import anndata as ad
 import harmonypy
@@ -12,7 +12,7 @@ from hlca_sc.preprocess import scaled_pca
 def combat_pca(
     adata: ad.AnnData, batch_key: str = "dataset", n_pcs: int = 50
 ) -> np.ndarray:
-    """ComBat on the log-normalised genes, then PCA."""
+    """ComBat on log-normed genes, then PCA."""
     dense = ad.AnnData(
         X=np.asarray(adata.X.toarray(), dtype=np.float32),
         obs=adata.obs[[batch_key]].copy(),
@@ -22,12 +22,12 @@ def combat_pca(
 
 
 def harmony(pcs: np.ndarray, batches: pd.Series, seed: int = 0) -> np.ndarray:
-    """Harmony on an existing PCA."""
+    """Harmony on top of an existing PCA."""
     meta = pd.DataFrame({"batch": np.asarray(batches).astype(str)})
     result = harmonypy.run_harmony(
         pcs.astype(np.float64), meta, "batch", random_state=seed, verbose=False
     )
     corrected = np.asarray(result.Z_corr)
     if corrected.shape[0] != pcs.shape[0]:
-        corrected = corrected.T  # some versions return components x cells
+        corrected = corrected.T  # some versions hand it back flipped
     return corrected.astype(np.float32)

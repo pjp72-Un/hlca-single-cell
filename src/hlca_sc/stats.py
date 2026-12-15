@@ -1,8 +1,4 @@
-"""Linear models fitted to many outcomes at once, and permutation tests.
-
-Outcomes are the columns of a samples x outcomes array (genes, or cell type
-abundances). They all share one design matrix.
-"""
+"""OLS over loads of outcomes at once (one shared design) + permutation tests."""
 
 from dataclasses import dataclass
 
@@ -13,7 +9,7 @@ from scipy import stats
 
 @dataclass
 class Fit:
-    """OLS estimates for one term, one value per outcome."""
+    """OLS results for one term, one value per outcome."""
 
     effect: np.ndarray
     standard_error: np.ndarray
@@ -23,10 +19,10 @@ class Fit:
 
 
 def design_matrix(covariates: pd.DataFrame) -> pd.DataFrame:
-    """Design matrix with an intercept.
+    """design matrix w/ intercept.
 
-    Numeric columns are centred. Anything else is dummy coded as
-    ``column[level]``, with the first level as the baseline.
+    numeric cols get centred, the rest dummy coded as name[level] (first
+    level = baseline).
     """
     columns = {"intercept": np.ones(len(covariates))}
     for name, values in covariates.items():
@@ -40,7 +36,7 @@ def design_matrix(covariates: pd.DataFrame) -> pd.DataFrame:
 
 
 def fit_term(outcomes: np.ndarray, design: np.ndarray, term: int) -> Fit:
-    """OLS for every column of ``outcomes`` at once; returns one term."""
+    """OLS for every outcome column at once, returns one term."""
     n_samples, n_terms = design.shape
     degrees_of_freedom = n_samples - n_terms
     if degrees_of_freedom < 1:
@@ -64,7 +60,7 @@ def fit_term(outcomes: np.ndarray, design: np.ndarray, term: int) -> Fit:
 def permute_within_blocks(
     values: np.ndarray, blocks: np.ndarray, rng: np.random.Generator
 ) -> np.ndarray:
-    """Shuffle ``values`` within each block."""
+    """shuffle values within each block."""
     shuffled = values.copy()
     for block in np.unique(blocks):
         members = np.flatnonzero(blocks == block)
@@ -80,11 +76,10 @@ def permutation_test(
     n_permutations: int = 2000,
     seed: int = 0,
 ) -> tuple[Fit, np.ndarray]:
-    """Permutation test for one term, shuffling its column within blocks.
+    """permutation test for one term, shuffled within blocks.
 
-    Returns the observed fit and two-sided p-values (share of shuffles with
-    |t| >= observed). The observed labelling counts as one shuffle, so the
-    smallest possible p is 1 / (n_permutations + 1).
+    returns the observed fit + two-sided p-values. observed counts as a
+    shuffle so min p is 1 / (n_permutations + 1).
     """
     rng = np.random.default_rng(seed)
     observed = fit_term(outcomes, design, term)
@@ -98,7 +93,7 @@ def permutation_test(
 
 
 def benjamini_hochberg(p_values: np.ndarray) -> np.ndarray:
-    """BH-adjusted p-values. NaNs are left out and stay NaN."""
+    """BH-adjusted p-values. NaNs stay NaN."""
     p_values = np.asarray(p_values, dtype=float)
     adjusted = np.full(p_values.shape, np.nan)
     tested = np.flatnonzero(~np.isnan(p_values))
@@ -111,7 +106,7 @@ def benjamini_hochberg(p_values: np.ndarray) -> np.ndarray:
 
 
 def informative_blocks(samples: pd.DataFrame, term: str, block: str) -> pd.DataFrame:
-    """Drop blocks where ``term`` only takes one value."""
+    """drop blocks where term only has one value."""
     n_values = samples.groupby(block, observed=True)[term].transform("nunique")
     return samples[n_values > 1]
 
@@ -119,9 +114,9 @@ def informative_blocks(samples: pd.DataFrame, term: str, block: str) -> pd.DataF
 def term_design(
     samples: pd.DataFrame, term: str, covariates: list[str], block: str
 ) -> tuple[np.ndarray, int]:
-    """Design for outcome ~ term + covariates + block, and the term's column.
+    """design for outcome ~ term + covariates + block, plus the term's column.
 
-    ``term`` needs exactly two levels. The effect is second minus first.
+    term needs exactly 2 levels, effect = second minus first.
     """
     levels = pd.Categorical(samples[term]).remove_unused_categories().categories
     if len(levels) != 2:
@@ -139,14 +134,12 @@ def compare_groups(
     n_permutations: int = 2000,
     seed: int = 0,
 ) -> pd.DataFrame:
-    """Fit outcome ~ term + covariates + block for a two-level ``term``.
+    """fit outcome ~ term + covariates + block for a two-level term.
 
-    One row per outcome: effect (second level minus first), t, p-value and
-    BH FDR, plus the p-value and FDR from permuting ``term`` within ``block``.
-
-    Permutation p-values bottom out at 1 / (n_permutations + 1), which is too
-    coarse to pass FDR over thousands of genes. For genes, use them as a
-    check on the t-test p-values.
+    one row per outcome: effect, t, p, BH FDR + permutation p and FDR.
+    heads up: permutation p bottoms out at 1 / (n_permutations + 1), way too
+    coarse to pass FDR over thousands of genes, so for genes it's just a
+    vibe check on the t-test.
     """
     design, column = term_design(samples, term, covariates, block)
     blocks = samples[block].astype(str).to_numpy()
@@ -169,11 +162,10 @@ def compare_groups(
 def held_out_scores(
     outcomes: np.ndarray, design: np.ndarray, term: int, n_top: int = 50
 ) -> np.ndarray:
-    """Leave-one-out signature score for each sample.
+    """leave-one-out signature score per sample.
 
-    Fit without the sample, take the ``n_top`` outcomes with the highest and
-    lowest t, and score the sample as mean(top) - mean(bottom). NaN if the
-    model can't be fitted without that sample.
+    fit without the sample, grab the n_top highest/lowest t outcomes, score
+    = mean(top) - mean(bottom). NaN if it can't fit without that sample.
     """
     n_samples = outcomes.shape[0]
     scores = np.full(n_samples, np.nan)
@@ -200,11 +192,10 @@ def held_out_test(
     n_permutations: int = 500,
     seed: int = 0,
 ) -> tuple[float, float, np.ndarray]:
-    """Test whether the held-out scores differ along ``term``.
+    """do the held-out scores actually differ along term?
 
-    Returns the t statistic for ``term`` in a model of the scores, a one-sided
-    permutation p-value and the scores. Each permutation reruns everything,
-    including picking the signature.
+    returns t, one-sided permutation p and the scores. every shuffle reruns
+    the whole thing incl. picking the signature, so no leakage.
     """
 
     def statistic(model: np.ndarray) -> tuple[float, np.ndarray]:
@@ -222,5 +213,5 @@ def held_out_test(
         try:
             as_high += statistic(shuffled)[0] >= observed
         except ValueError:
-            as_high += 1  # shuffle can't be fitted: count it as a hit
+            as_high += 1  # can't fit this shuffle, count it as a hit
     return observed, as_high / (n_permutations + 1), scores
